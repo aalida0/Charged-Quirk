@@ -29,7 +29,7 @@ new file mode 100644
 index 0000000..c78f886
 --- /dev/null
 +++ b/quirkcore/include/quirkcore/QuirkDecay.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,104 @@
 +#ifndef QUIRKCORE_QuirkDecay_H
 +#define QUIRKCORE_QuirkDecay_H
 +
@@ -78,6 +78,7 @@ index 0000000..c78f886
 +  G4int parentPdg{0};
 +  G4ThreeVector x;
 +  G4double t{0};
++  G4double properNs{0};  // Geant4 parent proper time at decay, in ns
 +  G4LorentzVector parent, daughter;
 +  std::vector<Product> products;
 +};
@@ -187,10 +188,9 @@ index 7023e81..a870df2 100644
  };
 diff --git a/quirkcore/src/QuirkDecay.cc b/quirkcore/src/QuirkDecay.cc
 new file mode 100644
-index 0000000..14c7481
 --- /dev/null
 +++ b/quirkcore/src/QuirkDecay.cc
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,283 @@
 +#include "quirkcore/QuirkDecay.h"
 +#include <cstdio>
 +#include <cstdlib>
@@ -441,6 +441,7 @@ index 0000000..14c7481
 +  rec.parentPdg = pdg;
 +  rec.x = track.GetPosition();
 +  rec.t = track.GetGlobalTime();
++  rec.properNs = track.GetProperTime() / CLHEP::ns;
 +  rec.parent = parent;
 +  rec.daughter = pneutral;
 +  const G4int recIndex = static_cast<G4int>(log.records.size());
@@ -741,30 +742,34 @@ index 4569233..3677443 100644
    }
  
 diff --git a/quirksim/include/Actions.hh b/quirksim/include/Actions.hh
-index eed5226..c03048a 100644
 --- a/quirksim/include/Actions.hh
 +++ b/quirksim/include/Actions.hh
-@@ -26,6 +26,9 @@ struct OutBuffers {
+@@ -26,6 +26,11 @@ struct OutBuffers {
    // events ntuple
    G4int evt, genEvt, nCross;
    G4double vx, vy, vz, cpu, wall, maxSep;
 +  // decay truth: one record per decay (dec_*), one row per visible product (dp_*)
 +  std::vector<G4double> q_dec, q_xd, q_yd, q_zd, q_td, dec_side, dec_x, dec_y, dec_z, dec_t, dec_ppx, dec_ppy, dec_ppz,
 +      dec_pe, dec_dpx, dec_dpy, dec_dpz, dec_de, dp_rec, dp_pdg, dp_px, dp_py, dp_pz, dp_e;
++  std::vector<G4double> dec_proper_ns, q_charged_proper_ns, q_charged_quad_ns, q_charged_left_ns,
++      q_charged_steps, q_charged_bad_steps;
    std::vector<G4double> q_pdg, q_px0, q_py0, q_pz0, q_e0, q_x0, q_y0, q_z0, q_xe, q_ye, q_ze, q_te, q_pxe, q_pye,
        q_pze, q_ee, q_steps, q_susp, q_edep, q_path, q_reason, q_tExit, q_edepDet, eDet, eDetSens;
    std::vector<G4int> h_q, h_vol, h_det, h_layer, h_nsteps;
-@@ -62,6 +65,9 @@ public:
+@@ -62,6 +67,12 @@ public:
      G4int reason{kAlive};
      std::vector<G4double> tExit, edepDet;
      G4int openHit{-1}, openVol{-1};
 +    G4bool decayed{false};
 +    G4ThreeVector xDec;
 +    G4double tDec{0};
++    // Frozen after the charged parent's decay; independent of neutral-daughter transport.
++    G4double chargedProperNs{0}, chargedQuadNs{0}, chargedLeftNs{0};
++    G4int chargedSteps{0}, chargedBadSteps{0};
    };
    struct Hit {
      G4int q, vol, nsteps{0};
-@@ -80,6 +86,8 @@ public:
+@@ -80,6 +91,8 @@ public:
    G4double maxSep{0};
    G4int nCross{0}, crossSign{0};
    long stepCount[2]{0, 0};
@@ -773,7 +778,7 @@ index eed5226..c03048a 100644
  
  private:
    RunAction* m_run;
-@@ -94,6 +102,7 @@ public:
+@@ -94,6 +107,7 @@ public:
  
  private:
    void quirkStep(const G4Step* step, int i);
@@ -782,29 +787,31 @@ index eed5226..c03048a 100644
  };
  
 diff --git a/quirksim/src/Actions.cc b/quirksim/src/Actions.cc
-index c465ab7..fc4c401 100644
 --- a/quirksim/src/Actions.cc
 +++ b/quirksim/src/Actions.cc
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
  
  #include "quirkcore/Quirk.h"
  #include "quirkcore/QuirkStringStore.h"
 +#include "quirkcore/QuirkDecay.h"
++#include <cmath>
  #include "quirkcore/QuirkTrackStatus.h"
  
  #include "G4AnalysisManager.hh"
-@@ -37,7 +38,9 @@ namespace {
+@@ -37,7 +39,11 @@ namespace {
  }  // namespace
  
  void OutBuffers::clear() {
 -  for (auto* v : {&q_pdg, &q_px0, &q_py0, &q_pz0, &q_e0, &q_x0, &q_y0, &q_z0, &q_xe, &q_ye, &q_ze, &q_te, &q_pxe,
 +  for (auto* v : {&q_dec, &q_xd, &q_yd, &q_zd, &q_td, &dec_side, &dec_x, &dec_y, &dec_z, &dec_t, &dec_ppx, &dec_ppy, &dec_ppz,
 +                  &dec_pe, &dec_dpx, &dec_dpy, &dec_dpz, &dec_de, &dp_rec, &dp_pdg, &dp_px, &dp_py, &dp_pz, &dp_e,
++                  &dec_proper_ns, &q_charged_proper_ns, &q_charged_quad_ns, &q_charged_left_ns,
++                  &q_charged_steps, &q_charged_bad_steps,
 +                  &q_pdg, &q_px0, &q_py0, &q_pz0, &q_e0, &q_x0, &q_y0, &q_z0, &q_xe, &q_ye, &q_ze, &q_te, &q_pxe,
                    &q_pye, &q_pze, &q_ee, &q_steps, &q_susp, &q_edep, &q_path, &q_reason, &q_tExit, &q_edepDet, &eDet, &eDetSens,
                    &h_x0, &h_y0, &h_z0, &h_t0, &h_x1, &h_y1, &h_z1, &h_t1, &h_px, &h_py, &h_pz, &h_dE, &h_len, &tw_e,
                    &tw_eq})
-@@ -60,6 +63,12 @@ RunAction::RunAction() {
+@@ -60,6 +66,15 @@ RunAction::RunAction() {
    for (const char* n : {"vx", "vy", "vz", "cpu", "wall", "maxSep"})
      am->CreateNtupleDColumn(n);
    const std::pair<const char*, std::vector<G4double>*> dv[] = {
@@ -814,10 +821,13 @@ index c465ab7..fc4c401 100644
 +      {"dec_ppz", &b.dec_ppz}, {"dec_pe", &b.dec_pe}, {"dec_dpx", &b.dec_dpx},   {"dec_dpy", &b.dec_dpy},
 +      {"dec_dpz", &b.dec_dpz}, {"dec_de", &b.dec_de}, {"dp_rec", &b.dp_rec},     {"dp_pdg", &b.dp_pdg},
 +      {"dp_px", &b.dp_px},     {"dp_py", &b.dp_py},   {"dp_pz", &b.dp_pz},       {"dp_e", &b.dp_e},
++      {"dec_proper_ns", &b.dec_proper_ns}, {"q_charged_proper_ns", &b.q_charged_proper_ns},
++      {"q_charged_quad_ns", &b.q_charged_quad_ns}, {"q_charged_left_ns", &b.q_charged_left_ns},
++      {"q_charged_steps", &b.q_charged_steps}, {"q_charged_bad_steps", &b.q_charged_bad_steps},
        {"q_pdg", &b.q_pdg},     {"q_px0", &b.q_px0},   {"q_py0", &b.q_py0},       {"q_pz0", &b.q_pz0},
        {"q_e0", &b.q_e0},       {"q_x0", &b.q_x0},     {"q_y0", &b.q_y0},         {"q_z0", &b.q_z0},
        {"q_xe", &b.q_xe},       {"q_ye", &b.q_ye},     {"q_ze", &b.q_ze},         {"q_te", &b.q_te},
-@@ -138,6 +147,10 @@ void EventAction::BeginOfEventAction(const G4Event*) {
+@@ -138,6 +153,10 @@ void EventAction::BeginOfEventAction(const G4Event*) {
      x.edepDet.assign(g.dets.size(), 0.);
    }
    hits.clear();
@@ -828,7 +838,7 @@ index c465ab7..fc4c401 100644
    eDet.assign(g.dets.size(), 0.);
    eDetSens.assign(g.dets.size(), 0.);
    towers.clear();
-@@ -160,6 +173,11 @@ void EventAction::EndOfEventAction(const G4Event* ev) {
+@@ -160,6 +179,16 @@ void EventAction::EndOfEventAction(const G4Event* ev) {
    const G4ThreeVector vtx = info ? info->vertex : G4ThreeVector();
  
    for (const auto& x : q) {
@@ -837,10 +847,15 @@ index c465ab7..fc4c401 100644
 +    b.q_yd.push_back(x.xDec.y());
 +    b.q_zd.push_back(x.xDec.z());
 +    b.q_td.push_back(x.tDec);
++    b.q_charged_proper_ns.push_back(x.chargedProperNs);
++    b.q_charged_quad_ns.push_back(x.chargedQuadNs);
++    b.q_charged_left_ns.push_back(x.chargedLeftNs);
++    b.q_charged_steps.push_back(x.chargedSteps);
++    b.q_charged_bad_steps.push_back(x.chargedBadSteps);
      b.q_pdg.push_back(x.pdg);
      b.q_px0.push_back(x.p0.px());
      b.q_py0.push_back(x.p0.py());
-@@ -186,6 +204,33 @@ void EventAction::EndOfEventAction(const G4Event* ev) {
+@@ -186,6 +215,34 @@ void EventAction::EndOfEventAction(const G4Event* ev) {
    }
    b.eDet = eDet;
    b.eDetSens = eDetSens;
@@ -853,6 +868,7 @@ index c465ab7..fc4c401 100644
 +      b.dec_y.push_back(r.x.y());
 +      b.dec_z.push_back(r.x.z());
 +      b.dec_t.push_back(r.t);
++      b.dec_proper_ns.push_back(r.properNs);
 +      b.dec_ppx.push_back(r.parent.px());
 +      b.dec_ppy.push_back(r.parent.py());
 +      b.dec_ppz.push_back(r.parent.pz());
@@ -874,7 +890,7 @@ index c465ab7..fc4c401 100644
    for (const auto& h : hits) {
      b.h_q.push_back(h.q);
      b.h_vol.push_back(h.vol);
-@@ -240,6 +285,8 @@ void SteppingAction::UserSteppingAction(const G4Step* step) {
+@@ -240,6 +297,8 @@ void SteppingAction::UserSteppingAction(const G4Step* step) {
      quirkStep(step, def->GetPDGEncoding() > 0 ? 0 : 1);
      return;
    }
@@ -883,10 +899,32 @@ index c465ab7..fc4c401 100644
    const G4double e = step->GetTotalEnergyDeposit();
    if (e > 0) {
      const G4StepPoint* pre = step->GetPreStepPoint();
-@@ -311,8 +358,8 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
+@@ -311,8 +370,30 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
        Q.tExit[b] = Q.tEnd;
    }
  
++  // Proper-time audit: independent step-endpoint quadrature of dt/gamma.
++  // Count the final decay step too; Q.decayed is set later in this function.
++  // The neutral daughter (including charged identity-mode daughters) must not age this clock.
++  if (!Q.decayed && t->GetParticleDefinition()->GetPDGCharge() != 0.) {
++    ++Q.chargedSteps;
++    const G4double dt = (post->GetGlobalTime() - pre->GetGlobalTime()) / CLHEP::ns;
++    const G4double mass = t->GetDynamicParticle()->GetMass();
++    const G4double e0 = pre->GetTotalEnergy(), e1 = post->GetTotalEnergy();
++    const G4double proper0 = pre->GetProperTime() / CLHEP::ns;
++    const G4double proper1 = post->GetProperTime() / CLHEP::ns;
++    Q.chargedProperNs = proper1;
++    if (!std::isfinite(dt) || dt < 0. || !std::isfinite(mass) || mass <= 0. ||
++        !std::isfinite(e0) || !std::isfinite(e1) || e0 <= 0. || e1 <= 0. ||
++        !std::isfinite(proper0) || !std::isfinite(proper1) || proper1 < proper0 ||
++        (Q.chargedSteps == 1 && std::abs(proper0) > 1e-10)) {
++      ++Q.chargedBadSteps;
++    } else {
++      Q.chargedLeftNs += dt * mass / e0;
++      Q.chargedQuadNs += 0.5 * dt * mass * (1. / e0 + 1. / e1);
++    }
++  }
++
 -  // hits: one per continuous visit of a sensitive volume, per quirk
 -  if (vi.sens) {
 +  // hits: one per continuous visit of a sensitive volume, per quirk; a neutral quirk leaves none
@@ -894,7 +932,7 @@ index c465ab7..fc4c401 100644
      if (Q.openVol != vol) {
        EventAction::Hit h;
        h.q = i;
-@@ -352,7 +399,14 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
+@@ -352,7 +433,14 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
      }
    }
  
@@ -910,7 +948,7 @@ index c465ab7..fc4c401 100644
      if (post->GetPhysicalVolume() == nullptr)
        Q.reason = kWorld;
      else if ((qc.maxRadius > 0 && x.perp() > qc.maxRadius) || (qc.maxZ > 0 && std::abs(x.z()) > qc.maxZ))
-@@ -385,12 +439,50 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
+@@ -385,12 +473,50 @@ void SteppingAction::quirkStep(const G4Step* step, int i) {
    }
  }
  
