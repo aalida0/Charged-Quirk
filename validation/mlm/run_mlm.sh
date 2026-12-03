@@ -14,7 +14,10 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export QUIRK_UFO_ROOT=${QUIRK_UFO_ROOT:-$ROOT/models}
 DATA=${QUIRK_AF_DATA:-/data/$USER/Charged-Quirk}
-JO="$HERE/$DSID/mc.MGPy8EG_A14NNPDF23LO_Quirk${MODEL}.py"
+shopt -s nullglob
+jos=("$HERE/$DSID"/mc.MGPy8EG_A14NNPDF23LO_Quirk"${MODEL}"_m*.py)
+[[ ${#jos[@]} == 1 ]] || { echo "Expected exactly one mass-named JO in $HERE/$DSID" >&2; exit 1; }
+JO="${jos[0]}"
 command -v Gen_tf.py >/dev/null
 command -v condor_submit >/dev/null
 [[ -n "${QUIRK_CONTACT:-}" ]] || { echo "Set QUIRK_CONTACT to your own email" >&2; exit 1; }
@@ -27,13 +30,17 @@ if [[ "$release" != 23.6.73 && "${AthGeneration_DIR:-}" != *23.6.73* && "$(comma
 fi
 # Read literal JO settings without executing Athena imports.
 TAG=$(python3 - "$JO" "$SEED" "$REP" <<'PY'
-import ast,sys
+import ast,sys,re
 from pathlib import Path
-vals={}
+jo=Path(sys.argv[1])
+match=re.fullmatch(r"mc\.MGPy8EG_A14NNPDF23LO_Quirk(Doublet|Triplet)_m([1-9][0-9]*)\.py",jo.name)
+if not match or match[1].lower()!=sys.argv[3]:
+    raise ValueError("Invalid JO filename or representation")
+vals={"MASS":int(match[2])}
 for node in ast.parse(Path(sys.argv[1]).read_text()).body:
     if isinstance(node,ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],ast.Name):
         key=node.targets[0].id
-        if key in {"REP","MASS","XQCUT","QCUT"}:
+        if key in {"REP","XQCUT","QCUT"}:
             vals[key]=ast.literal_eval(node.value)
 assert vals["REP"] == sys.argv[3], "JO representation does not match launcher"
 assert vals["MASS"]>0 and 0<vals["XQCUT"]<vals["QCUT"]
