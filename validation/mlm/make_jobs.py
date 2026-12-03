@@ -48,6 +48,7 @@ MADGRAPH_PDFSETTING = {{
 }}
 
 process = 'import model ' + str(UFO) + '\\n' + {process!r}
+evgenConfig.nEventsPerJob = 10000
 process_dir = new_process(process)
 modify_param_card(process_dir=process_dir, params={{
     'MASS': {{'{pdg}': str(MASS), '23': '91.188'}},
@@ -61,8 +62,10 @@ modify_run_card(process_dir=process_dir, runArgs=runArgs, settings={{
     'lhaid': 331700,
     'ickkw': 1,
     'xqcut': XCUT,
-    'ptj': 0.0,
+    'ptj': XCUT,
     'drjj': 0.0,
+    'drjl': 0.0,
+    'ktdurham': -1.0,
     'maxjetflavor': 5,
     'asrwgtflavor': 5,
     'pdgs_for_merging_cut': '1, 2, 3, 4, 5, 21',
@@ -87,7 +90,6 @@ arrange_output(process_dir=process_dir, runArgs=runArgs, lhe_version=3, saveProc
 
 evgenConfig.description = f'Private Dirac quirk {{REP}} M{{MASS}} GeV, 0-2j MLM qCut {{QCUT}}'
 evgenConfig.keywords = ['exotic', 'BSM', 'longLived', 'drellYan']
-evgenConfig.nEventsPerJob = 10000
 if os.environ.get('QUIRK_CONTACT'):
     evgenConfig.contact = [os.environ['QUIRK_CONTACT']]
 evgenConfig.generators = ['MadGraph']
