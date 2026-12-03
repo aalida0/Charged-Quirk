@@ -9,7 +9,18 @@ export QUIRK_UFO_ROOT=${QUIRK_UFO_ROOT:-$ROOT/models}
 command -v Gen_tf.py >/dev/null
 command -v condor_submit >/dev/null
 command -v condor_q >/dev/null
-[[ ${AtlasVersion:-} == 23.6.73 ]] || { echo "Expected AtlasVersion=23.6.73; found ${AtlasVersion:-unset}" >&2; exit 1; }
+# Some releases expose the version via the installation path rather than AtlasVersion.
+release="${AtlasVersion:-}"
+athgen_dir="${AthGeneration_DIR:-}"
+gen_tf="$(command -v Gen_tf.py)"
+if [[ "$release" != 23.6.73 && "$athgen_dir" != *23.6.73* && "$gen_tf" != *23.6.73* ]]; then
+  echo "Cannot confirm AthGeneration 23.6.73: AtlasVersion=$release AthGeneration_DIR=$athgen_dir Gen_tf=$gen_tf" >&2
+  exit 1
+fi
+if [[ -n "$release" && "$release" != 23.6.73 ]]; then
+  echo "Conflicting AtlasVersion=$release; use a clean release-configured shell" >&2; exit 1
+fi
+[[ -n "${QUIRK_CONTACT:-}" ]] || { echo "Set QUIRK_CONTACT to your own email for JO metadata" >&2; exit 1; }
 [[ -d "$JOS/$DSID" ]] || { echo "Missing JO directory $JOS/$DSID" >&2; exit 1; }
 SEED=$(python3 - "$JOS/manifest.json" "$DSID" <<'PY'
 import json,sys
@@ -27,6 +38,7 @@ cp "$JOS/manifest.json" "$DEST/"
 {
   date -Is
   echo "AtlasVersion=${AtlasVersion:-}"
+  echo "AthGeneration_DIR=${AthGeneration_DIR:-}"
   echo "MADPATH=${MADPATH:-}"
   echo "PY8PATH=${PY8PATH:-}"
   echo "LHAPDF_DATA_PATH=${LHAPDF_DATA_PATH:-}"
