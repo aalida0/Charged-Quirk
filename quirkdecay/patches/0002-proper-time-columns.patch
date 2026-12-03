@@ -1,0 +1,76 @@
+--- a/quirksim/include/Actions.hh
++++ b/quirksim/include/Actions.hh
+@@ -30,7 +30,7 @@
+   std::vector<G4double> q_dec, q_xd, q_yd, q_zd, q_td, dec_side, dec_x, dec_y, dec_z, dec_t, dec_ppx, dec_ppy, dec_ppz,
+       dec_pe, dec_dpx, dec_dpy, dec_dpz, dec_de, dp_rec, dp_pdg, dp_px, dp_py, dp_pz, dp_e;
+   std::vector<G4double> q_pdg, q_px0, q_py0, q_pz0, q_e0, q_x0, q_y0, q_z0, q_xe, q_ye, q_ze, q_te, q_pxe, q_pye,
+-      q_pze, q_ee, q_steps, q_susp, q_edep, q_path, q_reason, q_tExit, q_edepDet, eDet, eDetSens;
++      q_pze, q_ee, q_steps, q_susp, q_edep, q_path, q_reason, q_tExit, q_edepDet, eDet, eDetSens, q_tauT, q_tauG, q_tauH;
+   std::vector<G4int> h_q, h_vol, h_det, h_layer, h_nsteps;
+   std::vector<G4double> h_x0, h_y0, h_z0, h_t0, h_x1, h_y1, h_z1, h_t1, h_px, h_py, h_pz, h_dE, h_len;
+   std::vector<G4int> tw_det, tw_ieta, tw_iphi;
+@@ -68,6 +68,7 @@
+     G4bool decayed{false};
+     G4ThreeVector xDec;
+     G4double tDec{0};
++    G4double tauT{0}, tauG{0}, tauH{0};  // proper time accumulated while charged: trapezoid dt/gamma; and G4-like ds/(bg c) at the pre-step point
+   };
+   struct Hit {
+     G4int q, vol, nsteps{0};
+--- a/quirksim/src/Actions.cc
++++ b/quirksim/src/Actions.cc
+@@ -41,7 +41,7 @@
+   for (auto* v : {&q_dec, &q_xd, &q_yd, &q_zd, &q_td, &dec_side, &dec_x, &dec_y, &dec_z, &dec_t, &dec_ppx, &dec_ppy, &dec_ppz,
+                   &dec_pe, &dec_dpx, &dec_dpy, &dec_dpz, &dec_de, &dp_rec, &dp_pdg, &dp_px, &dp_py, &dp_pz, &dp_e,
+                   &q_pdg, &q_px0, &q_py0, &q_pz0, &q_e0, &q_x0, &q_y0, &q_z0, &q_xe, &q_ye, &q_ze, &q_te, &q_pxe,
+-                  &q_pye, &q_pze, &q_ee, &q_steps, &q_susp, &q_edep, &q_path, &q_reason, &q_tExit, &q_edepDet, &eDet, &eDetSens,
++                  &q_pye, &q_pze, &q_ee, &q_steps, &q_susp, &q_edep, &q_path, &q_reason, &q_tExit, &q_edepDet, &eDet, &eDetSens, &q_tauT, &q_tauG, &q_tauH,
+                   &h_x0, &h_y0, &h_z0, &h_t0, &h_x1, &h_y1, &h_z1, &h_t1, &h_px, &h_py, &h_pz, &h_dE, &h_len, &tw_e,
+                   &tw_eq})
+     v->clear();
+@@ -74,7 +74,7 @@
+       {"q_xe", &b.q_xe},       {"q_ye", &b.q_ye},     {"q_ze", &b.q_ze},         {"q_te", &b.q_te},
+       {"q_pxe", &b.q_pxe},     {"q_pye", &b.q_pye},   {"q_pze", &b.q_pze},       {"q_ee", &b.q_ee},
+       {"q_steps", &b.q_steps}, {"q_susp", &b.q_susp}, {"q_edep", &b.q_edep},     {"q_path", &b.q_path},
+-      {"q_reason", &b.q_reason}, {"q_tExit", &b.q_tExit}, {"q_edepDet", &b.q_edepDet}, {"eDet", &b.eDet}, {"eDetSens", &b.eDetSens},
++      {"q_reason", &b.q_reason}, {"q_tExit", &b.q_tExit}, {"q_edepDet", &b.q_edepDet}, {"eDet", &b.eDet}, {"eDetSens", &b.eDetSens}, {"q_tauT", &b.q_tauT}, {"q_tauG", &b.q_tauG}, {"q_tauH", &b.q_tauH},
+       {"h_x0", &b.h_x0},       {"h_y0", &b.h_y0},     {"h_z0", &b.h_z0},         {"h_t0", &b.h_t0},
+       {"h_x1", &b.h_x1},       {"h_y1", &b.h_y1},     {"h_z1", &b.h_z1},         {"h_t1", &b.h_t1},
+       {"h_px", &b.h_px},       {"h_py", &b.h_py},     {"h_pz", &b.h_pz},         {"h_dE", &b.h_dE},
+@@ -199,6 +199,9 @@
+     b.q_edep.push_back(x.edep);
+     b.q_path.push_back(x.path);
+     b.q_reason.push_back(x.reason);
++    b.q_tauT.push_back(x.tauT);
++    b.q_tauG.push_back(x.tauG);
++    b.q_tauH.push_back(x.tauH);
+     b.q_tExit.insert(b.q_tExit.end(), x.tExit.begin(), x.tExit.end());
+     b.q_edepDet.insert(b.q_edepDet.end(), x.edepDet.begin(), x.edepDet.end());
+   }
+@@ -325,6 +328,26 @@
+   }
+   ++Q.steps;
+   ++m_ev->stepCount[i];
++  if (t->GetParticleDefinition()->GetPDGCharge() != 0.) {
++    // proper time while charged (the decaying species): time-based trapezoid, and the Geant4 bookkeeping ds/(beta gamma c)
++    const G4double m = t->GetParticleDefinition()->GetPDGMass();
++    const G4double g0 = pre->GetTotalEnergy() / m, g1 = post->GetTotalEnergy() / m;
++    Q.tauT += (post->GetGlobalTime() - pre->GetGlobalTime()) * 0.5 * (1. / g0 + 1. / g1) * CLHEP::c_light;
++    {
++      // constant-force step, exact: p(t) = p0 + F t, c*dtau = M c dt/|dp| [asinh(p1.n/sqrt(M^2+pperp^2)) - asinh(p0.n/sqrt(M^2+pperp^2))], n = dp/|dp|
++      const G4ThreeVector pa = pre->GetMomentum(), pb = post->GetMomentum(), dp = pb - pa;
++      const G4double dt = (post->GetGlobalTime() - pre->GetGlobalTime()) * CLHEP::c_light;
++      if (dp.mag() > 1e-9 * m) {
++        const G4ThreeVector n = dp.unit();
++        const G4double pa_par = pa.dot(n), pb_par = pb.dot(n), pperp2 = pa.mag2() - pa_par * pa_par;
++        const G4double w = std::sqrt(m * m + std::max(pperp2, 0.));
++        Q.tauH += dt * m / dp.mag() * (std::asinh(pb_par / w) - std::asinh(pa_par / w));
++      } else {
++        Q.tauH += dt * 0.5 * (1. / g0 + 1. / g1);
++      }
++    }
++    Q.tauG += step->GetStepLength() / std::max(pre->GetMomentum().mag() / m, 1e-12);
++  }
+   G4TrackStatus status = t->GetTrackStatus();
+   // the maximum track time also applies to quirks; EndTracking frees the partner
+   if (c.maxTime > 0 && post->GetGlobalTime() > c.maxTime && status != fStopAndKill) {
