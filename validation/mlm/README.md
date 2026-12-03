@@ -4,7 +4,7 @@ Private standalone phenomenology generation; not official ATLAS samples. Target 
 
 ## Model prerequisites
 
-Place the validated directories under `models/DiracDoubletEW_FR_NLO_UFO` and `models/DiracTripletEW_FR_NLO_UFO` in this checkout, or set `QUIRK_UFO_ROOT` to their parent directory. The model outputs are not included in the initial pilot commit; they must come from the validated local builds. Do not substitute legacy meson-colliding IDs. Exclude `__pycache__`, `*.pyc`, and `py3_model.pkl` from a model release and check upstream redistribution terms.
+Place the validated directories under `models/DiracDoubletEW_FR_NLO_UFO` and `models/DiracTripletEW_FR_NLO_UFO` in this checkout, or set `QUIRK_UFO_ROOT` to their parent directory. The nominal model directories have been added to this branch; their positive PDG IDs were inspected. Use these validated local-build exports, not the legacy references. Do not substitute legacy meson-colliding IDs. Exclude `__pycache__`, `*.pyc`, and `py3_model.pkl` from a model release and check upstream redistribution terms.
 
 | Representation | Positive PDG codes (particle fields) |
 |---|---|
@@ -20,11 +20,12 @@ setupATLAS
 asetup AthGeneration,23.6.73
 export QUIRK_AF_ROOT="$PWD"
 export QUIRK_CONTACT="your-email@example.org"  # replace with your actual email
-python3 validation/mlm/make_jobs.py --output validation/mlm/JOs --lhe-events 30000
+export QUIRK_JOS="$PWD/validation/mlm/JOs_atlas"
+python3 validation/mlm/make_jobs.py --output "$QUIRK_JOS" --lhe-events 30000
 bash validation/mlm/run_job.sh 999990
 ```
 
-In a second release-configured shell, set `QUIRK_AF_ROOT` to the same checkout and run `bash validation/mlm/run_job.sh 999991`. Do not submit the launcher as an outer Condor job. Enable the existing AF internal Condor wrapper/configuration if needed. `QUIRK_AF_DATA` defaults to `/data/$USER/Charged-Quirk`. Work remains in `validation/mlm/work`; EVNT and logs are copied to the data area. Set `QUIRK_CONTACT` to your own valid email; the launcher requires it for JO metadata.
+In a second release-configured shell, set `QUIRK_AF_ROOT`, `QUIRK_JOS` and `QUIRK_CONTACT` consistently and run `bash validation/mlm/run_job.sh 999991`. Do not submit the launcher as an outer Condor job. Enable the existing AF internal Condor wrapper/configuration if needed. `QUIRK_AF_DATA` defaults to `/data/$USER/Charged-Quirk`. Work remains in `validation/mlm/work`; EVNT and logs are copied to the data area. Set `QUIRK_CONTACT` to your own valid email; the launcher requires it for JO metadata.
 
 | JO ID | Representation | Mass (GeV) | qCut (GeV) |
 |---|---|---:|---:|
@@ -52,3 +53,5 @@ This template has not been executed in AthGeneration 23.6.73 or on AF. If MadGra
 Local dummy DSIDs 999990–999999 use the standard `mc.MGPy8EG_...py` naming convention, public A14/EvtGen, MadGraph and classical MLM fragments. Stable multiplet particles are explicitly registered with the correct charge and spin, and the local TestHepMC allowlists cover both signs of each PDG. No custom ATLAS filter or single-species Geant4 specialConfig is used: this is an unfiltered generation-level pilot. The filename describes the shower tune; the hard-process PDF remains 331700. Confirm the effective run card and configuration. If the installed release drops DECAY entries during param-card rewriting, diagnose this in the generated card rather than assuming a patch from another release applies.
 
 The version guard accepts AthGeneration_DIR or the transform path as release evidence when AtlasVersion is unset; it does not silently bypass a missing release setup. Generate a fresh JOs directory if an old one exists.
+
+The nominal 20/40 GeV xqcut/qCut pair remains a provisional test; do not treat it as validated by another model's matching prescription. The public classical MLM fragment configures the matching hook and its parameters. In the effective run card we require ptj=xqcut, ktdurham=-1, ickkw=1 and 5F matching.
