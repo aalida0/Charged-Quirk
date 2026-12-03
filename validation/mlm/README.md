@@ -1,0 +1,47 @@
+# Charged-quirk AF MLM pilot
+
+Private standalone phenomenology generation; not official ATLAS samples. Target AthGeneration 23.6.73 and MG5 3.8.1. Verify actual versions from the transform log. The JOs expect the actual validated renumbered FeynRules/NLOCT UFOs, not the legacy reference models.
+
+## Model prerequisites
+
+Place the validated directories under `models/DiracDoubletEW_FR_NLO_UFO` and `models/DiracTripletEW_FR_NLO_UFO` in this checkout, or set `QUIRK_UFO_ROOT` to their parent directory. The model outputs are not included in the initial pilot commit; they must come from the validated local builds. Do not substitute legacy meson-colliding IDs. Exclude `__pycache__`, `*.pyc`, and `py3_model.pkl` from a model release and check upstream redistribution terms.
+
+| Representation | Positive PDG codes (particle fields) |
+|---|---|
+| Doublet | 9900802 (+1), 9900812 (0) |
+| Triplet | 9900822 (+1), 9900832 (0), 9900842 (-1) |
+
+## AF execution
+
+From the repository root in an AF login shell:
+
+```bash
+setupATLAS
+asetup AthGeneration,23.6.73
+export QUIRK_AF_ROOT="$PWD"
+python3 validation/mlm/make_jobs.py --output validation/mlm/JOs --lhe-events 30000
+bash validation/mlm/run_job.sh 100000
+```
+
+In a second release-configured shell, set `QUIRK_AF_ROOT` to the same checkout and run `bash validation/mlm/run_job.sh 100001`. Do not submit the launcher as an outer Condor job. Enable the existing AF internal Condor wrapper/configuration if needed. `QUIRK_AF_DATA` defaults to `/data/$USER/Charged-Quirk`. Work remains in `validation/mlm/work`; EVNT and logs are copied to the data area. Set `QUIRK_CONTACT` to valid contact information if needed for private JO metadata.
+
+| JO ID | Representation | Mass (GeV) | qCut (GeV) |
+|---|---|---:|---:|
+| 100000 | Doublet | 500 | 40 |
+| 100001 | Triplet | 500 | 40 |
+| 100002 | Doublet | 500 | 30 |
+| 100003 | Triplet | 500 | 30 |
+| 100004 | Doublet | 500 | 50 |
+| 100005 | Triplet | 500 | 50 |
+| 100006 | Doublet | 100 | 40 |
+| 100007 | Triplet | 100 | 40 |
+| 100008 | Doublet | 2000 | 40 |
+| 100009 | Triplet | 2000 | 40 |
+
+IDs above assume the default nominal qCut. Run only the first two initially. Ten thousand accepted EVNT events per configuration; 30k LHE events is provisional oversampling, not a measured matching efficiency. No recoil filter or final lifetime is applied. LO 0–2 parton matrix elements, NNPDF4.0 NLO hard-process PDF, A14 shower tune, xqcut=20 GeV, five matching flavours. Matching settings remain provisional. NLO normalization is not applied in this pilot.
+
+## Validation gates
+
+Inspect transform exit codes, actual MG and Pythia versions, effective run/param/config cards, internal Condor activity, matching settings, efficiency, EVNT quirk content and LHE archives. Do not infer the matching efficiency from 10000/30000 because the transform stops at the requested accepted event count. The classical MLM hook is intentionally the only merging hook. Do not add a competing DJR hook without checking the release; if needed use a separate full-stream Pythia diagnostic with the exact same LHE input and settings. Check DJR smoothness, matching-scale stability, ISR and recoil spectra, species and quirk-number conservation, and the downstream transport interface before the full mass scan.
+
+This template has not been executed in AthGeneration 23.6.73 or on AF. If MadGraphUtils or Pythia fragments differ, inspect the installed release and adapt. Keep public standalone cards for eventual reproducibility.
