@@ -4,6 +4,7 @@ import argparse
 import ast
 from collections import Counter
 import math
+import re
 from pathlib import Path
 
 CHANNELS = {
@@ -74,12 +75,15 @@ def main():
     p.add_argument("expected", type=int)
     p.add_argument("jo", type=Path)
     a = p.parse_args()
-    settings = {}
+    match = re.fullmatch(r"mc\.MGPy8EG_A14NNPDF23LO_Quirk(Doublet|Triplet)_m([1-9][0-9]*)\.py", a.jo.name)
+    settings = {"MASS": int(match[2])} if match else {}
     for node in ast.parse(a.jo.read_text()).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             key = node.targets[0].id
-            if key in {"REP", "MASS"}:
+            if key == "REP" or (key == "MASS" and not match):
                 settings[key] = ast.literal_eval(node.value)
+    if match and settings["REP"] != match[1].lower():
+        raise ValueError("Filename and JO representation disagree")
     check(a.hepmc, a.expected, settings["REP"], settings["MASS"])
 
 if __name__ == "__main__":
