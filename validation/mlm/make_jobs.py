@@ -9,6 +9,11 @@ MODELS = {
     'triplet': ('DiracTripletEW_FR_NLO_UFO', 9900822, ['q1+ q1-', 'q2+ q2-', 'q1+ q0~', 'q1- q0', 'q2+ q0', 'q2- q0~']),
 }
 
+PARTICLES = {
+    'doublet': [(9900802, 'qd+', 'qd-', 3), (9900812, 'qd0', 'qd0~', 0)],
+    'triplet': [(9900822, 'q1+', 'q1-', 3), (9900832, 'q0', 'q0~', 0), (9900842, 'q2-', 'q2+', -3)],
+}
+
 def make_jo(rep, mass, qcut, lhe_events):
     model, pdg, channels = MODELS[rep]
     lines = ['define p = g u c d s b u~ c~ d~ s~ b~', 'define j = p']
@@ -20,7 +25,7 @@ def make_jo(rep, mass, qcut, lhe_events):
     return f'''# Private standalone phenomenology production validation; not an official ATLAS sample.
 import os
 from pathlib import Path
-from MadGraphControl.MadGraphUtils import *
+from MadGraphControl.MadGraphUtils import (new_process, modify_run_card, modify_param_card, modify_config_card, generate, arrange_output)
 
 MODEL = {model!r}
 MASS = {mass}
@@ -28,6 +33,7 @@ REP = {rep!r}
 XCUT = 20
 QCUT = {qcut}
 LHE_EVENTS = {lhe_events}
+QUIRK_PARTICLES = {PARTICLES[rep]!r}
 UFO = Path(os.environ["QUIRK_UFO_ROOT"]).resolve() / MODEL
 if not (UFO / "particles.py").is_file():
     raise RuntimeError("Missing validated UFO: " + str(UFO))
@@ -58,6 +64,10 @@ modify_run_card(process_dir=process_dir, runArgs=runArgs, settings={{
     'ptj': 0.0,
     'drjj': 0.0,
     'maxjetflavor': 5,
+    'asrwgtflavor': 5,
+    'pdgs_for_merging_cut': '1, 2, 3, 4, 5, 21',
+    'cut_decays': 'F',
+    'event_norm': 'average',
     'dynamical_scale_choice': -1,
     'systematics_program': 'none',
     'use_syst': False,
@@ -76,12 +86,22 @@ generate(process_dir=process_dir, runArgs=runArgs, grid_pack=False)
 arrange_output(process_dir=process_dir, runArgs=runArgs, lhe_version=3, saveProcDir=True)
 
 evgenConfig.description = f'Private Dirac quirk {{REP}} M{{MASS}} GeV, 0-2j MLM qCut {{QCUT}}'
-evgenConfig.keywords = ['exotic']
+evgenConfig.keywords = ['exotic', 'BSM', 'longLived', 'drellYan']
 evgenConfig.nEventsPerJob = 10000
 if os.environ.get('QUIRK_CONTACT'):
     evgenConfig.contact = [os.environ['QUIRK_CONTACT']]
 evgenConfig.generators = ['MadGraph']
-include('Pythia8_i/Pythia8_A14_NNPDF23LO_Common.py')
+# These are local TestHepMC allowlists; do not attach the single-species
+# Geant4 specialConfig to a multiplet or to the standalone transport.
+for filename in ('g4_extrawhite.param', 'pdgid_extras.txt'):
+    with open(filename, 'a') as stream:
+        for pid, _, _, _ in QUIRK_PARTICLES:
+            stream.write(str(pid) + '\\n' + str(-pid) + '\\n')
+with open('susyParticlePdgid.txt', 'a') as stream:
+    for pid, _, _, _ in QUIRK_PARTICLES:
+        stream.write(str(pid) + '\\n')
+
+include('Pythia8_i/Pythia8_A14_NNPDF23LO_EvtGen_Common.py')
 include('Pythia8_i/Pythia8_MadGraph.py')
 PYTHIA8_nJetMax = 2
 PYTHIA8_qCut = QCUT
@@ -95,6 +115,15 @@ genSeq.Pythia8.Commands += [
     'PartonLevel:MPI = on',
     'HadronLevel:all = on',
 ]
+# Explicitly register the stable Dirac species in the Athena Pythia interface.
+# Positive PDG does not imply positive electric charge.
+for pid, name, antiname, charge3 in QUIRK_PARTICLES:
+    genSeq.Pythia8.Commands += [
+        f'{{pid}}:new = {{name}} {{antiname}} 2 {{charge3}} 0 {{MASS}} 0.0 0.0 0.0 0.0',
+        f'{{pid}}:isResonance = false',
+        f'{{pid}}:mayDecay = false',
+        f'{{pid}}:isVisible = {{"true" if charge3 else "false"}}',
+    ]
 print('QUIRK_PILOT_PYTHIA_COMMANDS:', list(genSeq.Pythia8.Commands))
 '''
 
@@ -112,9 +141,9 @@ def main():
     a.output.mkdir(parents=True)
     manifest=[]
     for i,(r,m,q) in enumerate(cases):
-        dsid=100000+i
+        dsid=999990+i
         d=a.output/str(dsid); d.mkdir()
-        name=f'mc.MGPy8_A14_Quirk_{r}_M{m}_q{q}.py'
+        name=f'mc.MGPy8EG_A14NNPDF23LO_Quirk_{r}_M{m}_q{q}.py'
         src=make_jo(r,m,q,a.lhe_events)
         compile(src,name,'exec')
         (d/name).write_text(src)
