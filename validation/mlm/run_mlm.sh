@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Run in a release-configured AF login shell. MadGraph submits its own Condor jobs.
 set -euo pipefail
-SEED=${1:?Usage: run_mlm.sh SEED [NEVENTS]}
-NEVENTS=${2:-10000}
+REP=${1:?Usage: run_mlm.sh doublet|triplet SEED [NEVENTS]}
+SEED=${2:?Missing random seed}
+NEVENTS=${3:-10000}
+case "$REP" in
+    doublet) DSID=999990; MODEL=Doublet ;;
+    triplet) DSID=999991; MODEL=Triplet ;;
+    *) echo "Choose doublet or triplet" >&2; exit 1 ;;
+esac
 [[ "$SEED" =~ ^[1-9][0-9]*$ && "$NEVENTS" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid seed/events" >&2; exit 1; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export QUIRK_UFO_ROOT=${QUIRK_UFO_ROOT:-$ROOT/models}
 DATA=${QUIRK_AF_DATA:-/data/$USER/Charged-Quirk}
-JO="$HERE/999990/mc.MGPy8EG_A14NNPDF23LO_QuirkMLM.py"
+JO="$HERE/$DSID/mc.MGPy8EG_A14NNPDF23LO_Quirk${MODEL}.py"
 command -v Gen_tf.py >/dev/null
 command -v condor_submit >/dev/null
 [[ -n "${QUIRK_CONTACT:-}" ]] || { echo "Set QUIRK_CONTACT to your own email" >&2; exit 1; }
@@ -20,7 +26,7 @@ if [[ "$release" != 23.6.73 && "${AthGeneration_DIR:-}" != *23.6.73* && "$(comma
     echo "Cannot confirm AthGeneration 23.6.73. Run asetup AthGeneration,23.6.73 first." >&2; exit 1
 fi
 # Read literal JO settings without executing Athena imports.
-TAG=$(python3 - "$JO" "$SEED" <<'PY'
+TAG=$(python3 - "$JO" "$SEED" "$REP" <<'PY'
 import ast,sys
 from pathlib import Path
 vals={}
@@ -29,7 +35,7 @@ for node in ast.parse(Path(sys.argv[1]).read_text()).body:
         key=node.targets[0].id
         if key in {"REP","MASS","XQCUT","QCUT"}:
             vals[key]=ast.literal_eval(node.value)
-assert vals["REP"] in ("doublet","triplet")
+assert vals["REP"] == sys.argv[3], "JO representation does not match launcher"
 assert vals["MASS"]>0 and 0<vals["XQCUT"]<vals["QCUT"]
 print("{REP}_M{MASS:g}_x{XQCUT:g}_q{QCUT:g}_seed".format(**vals)+sys.argv[2])
 PY
@@ -37,8 +43,8 @@ PY
 WORK="$HERE/work/$TAG"
 DEST="$DATA/validation/mlm/$TAG"
 [[ ! -e "$WORK" && ! -e "$DEST" ]] || { echo "Run already exists: $TAG. Preserve it; use a new seed or resume export manually." >&2; exit 1; }
-mkdir -p "$WORK/999990" "$DEST"
-cp "$JO" "$WORK/999990/"
+mkdir -p "$WORK/$DSID" "$DEST"
+cp "$JO" "$WORK/$DSID/"
 cp "$JO" "$DEST/"
 {
     date -Is
@@ -57,7 +63,7 @@ unset ATHENA_PROC_NUMBER ATHENA_CORE_NUMBER
 cd "$WORK"
 set +e
 Gen_tf.py --ecmEnergy=13000 --maxEvents="$NEVENTS" --randomSeed="$SEED" \
-    --jobConfig="$WORK/999990" --outputEVNTFile=EVNT.root \
+    --jobConfig="$WORK/$DSID" --outputEVNTFile=EVNT.root \
     2>&1 | tee "$DEST/transform.log"
 status=${PIPESTATUS[0]}
 set -e
@@ -79,7 +85,7 @@ set -e
 echo "$status" > "$DEST/hepmc_exit_code.txt"
 (( status == 0 )) || exit "$status"
 [[ -s events.hepmc ]] || { echo "Missing HepMC output" >&2; exit 1; }
-python3 "$HERE/check_hepmc.py" events.hepmc "$NEVENTS" "$WORK/999990/$(basename "$JO")" \
+python3 "$HERE/check_hepmc.py" events.hepmc "$NEVENTS" "$WORK/$DSID/$(basename "$JO")" \
     | tee "$DEST/hepmc_validation.log"
 gzip -c events.hepmc > "$DEST/events.hepmc.gz.tmp"
 mv "$DEST/events.hepmc.gz.tmp" "$DEST/events.hepmc.gz"
