@@ -23,7 +23,7 @@ SMEAR = sys.argv[5] if len(sys.argv) > 5 else 'first'
 import os
 OUTD = os.environ.get('DT_OUT', 'out3'); TRKDET = [2, 4] if os.environ.get('DT_DET', 'cms') == 'atlas' else [2, 4, 5, 6, 7, 8]   # atlas: cards/atlas_like.card (det ids PXB=2, SCT=4)
 HITFIT = os.environ.get('HITFIT', '0') == '1'; HITVETO = os.environ.get('HITVETO', '0') == '1'
-MASSES = [300, 500, 750, 1000, 1500, 2000]; LAMS = [30, 100, 300, 1000]
+MASSES = [300, 500, 750, 1000, 1500, 2000]; LAMS = [int(l) for l in os.environ.get('DT_L', '30,100,300,1000').split(',')]
 KW2 = {'doublet': 1., 'triplet': 2.}; SPECIES = {'doublet': 1., 'triplet': 2.}
 BSIM, BATL = 3.8, 2.0
 rng = np.random.default_rng(2024)
