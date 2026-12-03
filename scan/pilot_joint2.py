@@ -14,7 +14,11 @@ head = src[:src.index('params = {}')]
 sys.argv = [sys.argv[0]] + sys.argv[1:5] + ['intended']
 exec(head)                                   # ATLAS maps, smearing, K(M), event_objects, presel, quirks, track_eff
 OUT = sys.argv[4]
-TRK = [2, 4, 5, 6, 7, 8]; PIX = {2, 4}
+OUTD = os.environ.get('PJ_OUT', 'out3')          # transport output directory under <ms dir> (out_atlas: ATLAS-like card)
+if os.environ.get('PJ_DET', 'cms') == 'atlas':   # det ids of cards/atlas_like.card: PXB=2, SCT=4 (6 = EMB, 7 = TILE are calorimeter 'sens' volumes, no tracker hits)
+    TRK = [2, 4]; PIX = {2}; SIG_PIX, SIG_STRIP = 0.010, 0.017   # mm; SCT r-phi ~17 um [ATLAS alignment paper, Table 1]
+else:
+    TRK = [2, 4, 5, 6, 7, 8]; PIX = {2, 4}; SIG_PIX, SIG_STRIP = 0.010, 0.030
 def cfit(x, y, s):
     w = 1. / s ** 2
     A = np.c_[2 * x, 2 * y, np.ones_like(x)]; b = x ** 2 + y ** 2
@@ -39,7 +43,7 @@ def layers(a, i, s):
         seen.add(key); keep.append(k)
     keep = np.array(keep)
     x = ((a['h_x0'][i] + a['h_x1'][i]) / 2)[keep]; y = ((a['h_y0'][i] + a['h_y1'][i]) / 2)[keep]
-    sg = np.where(np.isin(a['h_det'][i][keep], list(PIX)), 0.010, 0.030)
+    sg = np.where(np.isin(a['h_det'][i][keep], list(PIX)), SIG_PIX, SIG_STRIP)
     return x + rng2.normal(0, sg), y + rng2.normal(0, sg), sg
 params = {}
 for l in open(f'{base}/ms_params.txt'):
@@ -51,13 +55,13 @@ for M in MASSES:
     for p in ('dy', 'w'):
         t = open(f'{base}/M{M}/rec_{p}.log').read(); sg_[p] = float(re.search(r'sigma = ([\d.eE+-]+) pb', t).group(1)) * 1e3; ng_[p] = int(re.search(r'wrote (\d+) events', t).group(1))
     rw = np.load(f'{base}/M{M}/rec_dy_rw.npz'); jmz = {p: np.load(f'{base}/M{M}/jm3_{p}.npz') for p in ('dy', 'w')}
-    Ls = sorted({int(re.search(r'/L(\d+)_c', f)[1]) for f in glob.glob(f'{base}/out3/{rep}_dy_M{M}/L*_c*.done')} &
-                {int(re.search(r'/L(\d+)_c', f)[1]) for f in glob.glob(f'{base}/out3/{rep}_w_M{M}/L*_c*.done')})
+    Ls = sorted({int(re.search(r'/L(\d+)_c', f)[1]) for f in glob.glob(f'{base}/{OUTD}/{rep}_dy_M{M}/L*_c*.done')} &
+                {int(re.search(r'/L(\d+)_c', f)[1]) for f in glob.glob(f'{base}/{OUTD}/{rep}_w_M{M}/L*_c*.done')})
     for L in Ls:
         keys = ('presel', 'L3', 'L4', 'C3', 'C9', 'R5', 'C3x2', 'C3_or_R5')
         S = {k: 0. for k in keys}; E2 = {k: 0. for k in keys}; N = {k: 0 for k in keys}; nep = 0; nep3 = 0; nep9 = 0; nepR = 0
         for p in ('dy', 'w'):
-            fn = glob.glob(f'{base}/out3/{rep}_{p}_M{M}/L{L}_c*.root')[0]
+            fn = glob.glob(f'{base}/{OUTD}/{rep}_{p}_M{M}/L{L}_c*.root')[0]
             a = uproot.open(fn)['events'].arrays(['genEvt', 'q_pdg', 'dec_side', 'h_q', 'h_det', 'h_layer', 'h_x0', 'h_y0', 'h_x1', 'h_y1', 'h_t0'], library='np')
             ids = a['genEvt'].astype(int); scale = sg_[p] / ng_[p] * K(M, p)
             if p == 'dy': wmap = dict(zip(rw['evnum'], rw[rep])); w = SPECIES[rep] * np.array([wmap[i] for i in ids])

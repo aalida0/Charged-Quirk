@@ -1,0 +1,47 @@
+# Minimal ATLAS-like tracker card, written by make_atlas_like.py (tk1.00_default_central_effective)
+# central, simplified, public inputs; NOT an ATLAS simulation (cards/README.md). Lengths in cm, field in T.
+# '+x0:v' / '+lam:v' / '+cm:v' / '+um:v' = thickness from the inner edge
+world 900 1150 G4_AIR
+checkOverlaps 1
+mix TkSupport 1.8 G4_C 0.55 G4_Al 0.15 G4_Cu 0.20 G4_KAPTON 0.10  # QuirkPheno proxy: a model choice, not the ATLAS composition
+mix CoilMix 2.81 G4_Al 0.86 G4_Cu 0.08 G4_Ti 0.03 G4_Nb 0.03        # Al-stabilised conductor (as the CMS-like card)
+mix EMMix 3.75 G4_Pb 0.716 G4_lAr 0.284                             # homogenised Pb/LAr, not the accordion
+mix TileMix 6.67 G4_Fe 0.973 G4_PLASTIC_SC_VINYLTOLUENE 0.027       # homogenised steel/scintillator
+# beam pipe [A2]
+tube PIPE_VAC   G4_Galactic                 0.00000      2.35000 -1100.00000   1100.00000 det=PIPE
+tube PIPE       G4_Be                       2.35000      +um:800 -300.00000    300.00000 det=PIPE
+tube PIPEFWD    G4_STAINLESS-STEEL          2.35000     +cm:0.15  300.10000   1100.00000 det=PIPE mirror
+# pixel barrel: IBL 200 um, other layers 250 um; inclusive X/X0 targets (incl. silicon): IBL 0.015, others 0.0345 [A1,A2,A4]
+tube IBL        G4_Si                       3.31500      +um:200  -33.00000     33.00000 det=PXB layer=1 sens
+tube IBLS       TkSupport                   3.35500  +x0:0.01287  -33.00000     33.00000 det=TKSUP layer=1
+tube PXB1       G4_Si                       5.03750      +um:250  -40.05000     40.05000 det=PXB layer=2 sens
+tube PXB1S      TkSupport                   5.08250  +x0:0.03183  -40.05000     40.05000 det=TKSUP layer=2
+tube PXB2       G4_Si                       8.83750      +um:250  -40.05000     40.05000 det=PXB layer=3 sens
+tube PXB2S      TkSupport                   8.88250  +x0:0.03183  -40.05000     40.05000 det=TKSUP layer=3
+tube PXB3       G4_Si                      12.23750      +um:250  -40.05000     40.05000 det=PXB layer=4 sens
+tube PXB3S      TkSupport                  12.28250  +x0:0.03183  -40.05000     40.05000 det=TKSUP layer=4
+tube PIXSERV    TkSupport                  20.00000  +x0:0.01100  -75.00000     75.00000 det=TKSUP
+# SCT barrel: one effective sensitive shell of 570 um per layer (two sides, one space-point); inclusive 0.0215 X0 per layer [A1,A5]
+tube SCT1       G4_Si                      29.87150      +um:570  -74.90000     74.90000 det=SCT layer=1 sens
+tube SCT1S      TkSupport                  30.02850  +x0:0.01542  -74.90000     74.90000 det=TKSUP layer=1
+tube SCT2       G4_Si                      37.07150      +um:570  -74.90000     74.90000 det=SCT layer=2 sens
+tube SCT2S      TkSupport                  37.22850  +x0:0.01542  -74.90000     74.90000 det=TKSUP layer=2
+tube SCT3       G4_Si                      44.27150      +um:570  -74.90000     74.90000 det=SCT layer=3 sens
+tube SCT3S      TkSupport                  44.42850  +x0:0.01542  -74.90000     74.90000 det=TKSUP layer=3
+tube SCT4       G4_Si                      51.37150      +um:570  -74.90000     74.90000 det=SCT layer=4 sens
+tube SCT4S      TkSupport                  51.52850  +x0:0.01542  -74.90000     74.90000 det=TKSUP layer=4
+# TRT region: effective passive shell [A1]
+tube TRT        TkSupport                  55.40000  +x0:0.26400  -71.20000     71.20000 det=TKSUP
+# solenoid (0.66 X0 effective, r ~ 123 cm), EM barrel (22 X0 from r = 150 cm, |eta| < 1.475), Tile barrel (7.4 lambda_I from r = 228 cm)
+tube COIL       CoilMix                   123.00000     +x0:0.66 -290.00000    290.00000 det=COIL
+tube EMB        EMMix                     150.00000       +x0:22 -316.00000    316.00000 det=EMB sens calo
+tube TILE       TileMix                   228.00000     +lam:7.4 -264.00000    264.00000 det=TILE sens calo
+# field: Bz[T] rmin rmax |z|min |z|max
+field 2.0 0 115 0 270
+# boundaries: name r |z|
+boundary PIX 15.0 41.0
+boundary SCT 56.0 76.0
+boundary TRK 115.0 270.0
+boundary ECALIN 150.0 316.0
+boundary HCALIN 228.0 264.0
+boundary CALOOUT 425.0 264.0

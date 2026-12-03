@@ -21,6 +21,7 @@ import sys, re, csv, glob, numpy as np, uproot
 base, atl, kf, out = sys.argv[1:5]
 SMEAR = sys.argv[5] if len(sys.argv) > 5 else 'first'
 import os
+OUTD = os.environ.get('DT_OUT', 'out3'); TRKDET = [2, 4] if os.environ.get('DT_DET', 'cms') == 'atlas' else [2, 4, 5, 6, 7, 8]   # atlas: cards/atlas_like.card (det ids PXB=2, SCT=4)
 HITFIT = os.environ.get('HITFIT', '0') == '1'; HITVETO = os.environ.get('HITVETO', '0') == '1'
 MASSES = [300, 500, 750, 1000, 1500, 2000]; LAMS = [30, 100, 300, 1000]
 KW2 = {'doublet': 1., 'triplet': 2.}; SPECIES = {'doublet': 1., 'triplet': 2.}
@@ -89,7 +90,7 @@ def quirks(a, i, Lm=125.):
         if abs(pdg) != 17: continue
         ppx, ppy, ppz = a['dec_ppx'][i][j] / 1e3, a['dec_ppy'][i][j] / 1e3, a['dec_ppz'][i][j] / 1e3
         pt = np.hypot(ppx, ppy); eta = np.arcsinh(ppz / max(pt, 1e-9)); R = np.hypot(a['dec_x'][i][j], a['dec_y'][i][j])
-        sel = (a['h_q'][i] == s) & np.isin(a['h_det'][i], [2, 4, 5, 6, 7, 8]); dphis = 0.; L = 0.1; chi2ok = 1.
+        sel = (a['h_q'][i] == s) & np.isin(a['h_det'][i], TRKDET); dphis = 0.; L = 0.1; chi2ok = 1.
         if sel.sum() >= 2:
             o = np.argsort(a['h_t0'][i][sel])
             x = ((a['h_x0'][i] + a['h_x1'][i]) / 2)[sel][o]; y = ((a['h_y0'][i] + a['h_y1'][i]) / 2)[sel][o]
@@ -133,7 +134,7 @@ def track_eff(q, jets_eta, jets_phi, string):
 params = {}
 for l in open(f'{base}/ms_params.txt'):
     m = re.match(r'M=(\d+) (\w+) dm=([\d.eE+-]+) GeV ctau=([\d.]+) mm', l); params[(int(m[1]), m[2])] = (float(m[3]), float(m[4]))
-MASSES = [300, 500, 750, 1000, 1500]; rep = 'triplet'
+MASSES = [int(m) for m in os.environ.get('DT_M', '300,500,750,1000,1500').split(',')]; rep = 'triplet'
 ESCS = {1, 2}
 rows = []
 for M in MASSES:
@@ -144,7 +145,7 @@ for M in MASSES:
     for L in LAMS:
         keys = ('vis', 'vis_ideal', 'presel', 'pair_presel', 'sig'); acc = {k: 0. for k in keys}; accNLO = {k: 0. for k in keys}; err2 = {k: 0. for k in keys}
         for p in ('dy', 'w'):
-            fn = glob.glob(f'{base}/out3/{rep}_{p}_M{M}/L{L}_c*.root')[0]
+            fn = glob.glob(f'{base}/{OUTD}/{rep}_{p}_M{M}/L{L}_c*.root')[0]
             a = uproot.open(fn)['events'].arrays(['genEvt', 'q_pdg', 'q_reason', 'q_x0', 'q_y0', 'q_px0', 'q_py0', 'dec_side', 'dec_x', 'dec_y', 'dec_ppx', 'dec_ppy', 'dec_ppz',
                                                  'h_q', 'h_det', 'h_x0', 'h_y0', 'h_x1', 'h_y1', 'h_px', 'h_py', 'h_t0'], library='np')
             ids = a['genEvt'].astype(int); scale = sg[p] / ng[p]
