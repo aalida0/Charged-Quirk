@@ -1,0 +1,10 @@
+model,M_GeV,aEWM1,order,channels,sigma_fb,note
+old_triplet_UFO,500,127.9,LO nn23lo1,6 triplet,94.19,tri_M500_a1279
+new_triplet_FR,500,127.9,LO nn23lo1,6 triplet,92.85,default Cabibbo angle 0.2277
+new_triplet_FR,500,127.9,LO nn23lo1,6 triplet,94.13,cabi=0 (matches old UFO to -0.06%)
+new_triplet_FR,300,127.9,LO nn23lo1,6 triplet,811.2,
+new_doublet_FR,500,127.9,LO nn23lo1,4 doublet,24.15,Q+Q- 4.46; Q+Q0~ 10.96; Q-Q0 4.61; Q0Q0~ 4.12
+new_doublet_FR,300,127.9,LO nn23lo1,4 doublet,211.1,Q+Q- 39.0; Q+Q0~ 91.1; Q-Q0 44.2; Q0Q0~ 36.8
+old_triplet_UFO,500,127.934,NLO QCD nn23nlo,3 (wino-equivalent),66.42,ufo_nlo_crosscheck.csv
+new_triplet_FR,500,127.934,NLO QCD nn23nlo,3 (wino-equivalent),65.40,scale +2.0/-2.2 %; default Cabibbo angle
+new_doublet_FR,500,127.934,NLO QCD nn23nlo,3 charged-involving,28.31,scale +2.1/-2.2 %; Q0Q0~ not included
