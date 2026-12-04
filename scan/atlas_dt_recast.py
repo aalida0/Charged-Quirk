@@ -12,8 +12,8 @@ event efficiency = trigger x (1 - prod_i (1 - eff_i)) over the decayed charged L
     magnetic expectation (B of the simulation, 3.8 T) and the string-induced part is converted into an equivalent shift of q/pT at
     the ATLAS field (2 T) that is added to the q/pT smearing of the tracklet.  delta_phi_s = 0 gives the ideal-helix (wino-like) efficiency.
 Samples: recoil-enriched Pythia events (rec_gen.sh: generator-level pair pT > 180 GeV, |eta| < 2.5 as in the main scan), re-simulated with the same
-patched transport (out3/triplet_{dy,w}_M<M>/L<Lambda>_c*.root); the normalisation uses the number of generated events before the pair-pT filter.
-Only the triplet is analysed: the doublet (c*tau ~ 7-10 mm) decays inside the first pixel layers, where the ATLAS tracklet map is zero.
+patched transport (out3/<REP>_{dy,w}_M<M>/L<Lambda>_c*.root); the normalisation uses the number of generated events before the pair-pT filter.
+REP=triplet|doublet. The doublet (c*tau ~ 7-10 mm) decays inside the first pixel layers, where the ATLAS tracklet map is zero: expect sigma_vis ~ 0.
 usage: atlas_dt_recast.py <ms dir> <ATLAS_data dir> <kfactor_check.csv> <out.csv> [smear=first|intended]
 smear: 'first' reproduces the pT-bin selection of the recast code (first bin that matches, i.e. alpha=1.86, sigma=20.94 /TeV for every pT > 10 GeV),
 'intended' uses the highest pT bin below the track pT."""
@@ -24,7 +24,12 @@ import os
 OUTD = os.environ.get('DT_OUT', 'out3'); TRKDET = [2, 4] if os.environ.get('DT_DET', 'cms') == 'atlas' else [2, 4, 5, 6, 7, 8]   # atlas: cards/atlas_like.card (det ids PXB=2, SCT=4)
 HITFIT = os.environ.get('HITFIT', '0') == '1'; HITVETO = os.environ.get('HITVETO', '0') == '1'
 MASSES = [300, 500, 750, 1000, 1500, 2000]; LAMS = [int(l) for l in os.environ.get('DT_L', '30,100,300,1000').split(',')]
-KW2 = {'doublet': 1., 'triplet': 2.}; SPECIES = {'doublet': 1., 'triplet': 2.}
+KW2 = {'doublet': 1., 'triplet': 2.}; SPECIES = {'doublet': 1., 'triplet': 2.}      # template samples only
+# SAMPLES=ufo: model-native samples of the FeynRules models (scan/ufo_check/ufo_rec_gen.sh, M<M>/<REP>/rec_<dy|w>.*), unit weights, K from the
+# ufo_sigma_K.csv given as <kfactor_check.csv>; SAMPLES=template (default): Pythia templates re-weighted to the multiplet (SPECIES, KW2, rec_dy_rw.npz)
+REP = os.environ.get('REP', 'triplet'); UFO = os.environ.get('SAMPLES', 'template') == 'ufo'
+OUTD = os.environ.get('DT_OUT', 'out_ufo' if UFO else 'out3')
+def sdir(M): return f'{base}/M{M}/{REP}' if UFO else f'{base}/M{M}'
 BSIM, BATL = 3.8, 2.0
 rng = np.random.default_rng(2024)
 
@@ -78,8 +83,20 @@ def presel(pt, eta, ph, met, mph):
         kin = (min(d) if d else 99999.) > 1.0
     return trig, kin
 # ---------------- K-factors (public NLO+NLL / own LO), log-linear in M
-kr = np.genfromtxt(kf, delimiter=',', names=True)
-def K(M, ch): return float(np.interp(np.log(M), np.log(kr['M_GeV']), kr['K_DY_own' if ch == 'dy' else 'K_W_own']))
+if UFO:                       # K = sigma_NLO-QCD / sigma_LO of the same model and channel (ufo_check/ufo_xsec.sh), log-linear in M
+    kr = [r for r in csv.DictReader(open(kf)) if r['rep'] == REP]
+    def K(M, ch):
+        pts = sorted((float(r['M_GeV']), float(r['K'])) for r in kr if r['ch'] == ch)
+        assert pts, f'no K for {REP} {ch} in {kf}'
+        return float(np.interp(np.log(M), np.log([m for m, _ in pts]), [k for _, k in pts]))
+else:
+    kr = np.genfromtxt(kf, delimiter=',', names=True)
+    def K(M, ch): return float(np.interp(np.log(M), np.log(kr['M_GeV']), kr['K_DY_own' if ch == 'dy' else 'K_W_own']))
+def event_weights(rw, ch, ids):
+    """per-event weight before sigma/N and K: 1 for model-native samples, species x LO coupling re-weighting for the templates"""
+    if UFO: return np.ones(len(ids))
+    if ch == 'dy': wmap = dict(zip(rw['evnum'], rw[REP])); return SPECIES[REP] * np.array([wmap[i] for i in ids])
+    return np.full(len(ids), KW2[REP] * SPECIES[REP])
 def sigma_pb(fn): return float(re.search(r'sigma = ([\d.eE+-]+) pb', open(fn).read()).group(1))
 # ---------------- main loop
 def quirks(a, i, Lm=125.):
@@ -134,14 +151,14 @@ def track_eff(q, jets_eta, jets_phi, string):
 params = {}
 for l in open(f'{base}/ms_params.txt'):
     m = re.match(r'M=(\d+) (\w+) dm=([\d.eE+-]+) GeV ctau=([\d.]+) mm', l); params[(int(m[1]), m[2])] = (float(m[3]), float(m[4]))
-MASSES = [int(m) for m in os.environ.get('DT_M', '300,500,750,1000,1500').split(',')]; rep = 'triplet'
+MASSES = [int(m) for m in os.environ.get('DT_M', '300,500,750,1000,1500').split(',')]; rep = REP
 ESCS = {1, 2}
 rows = []
 for M in MASSES:
     sg, ng = {}, {}
     for p in ('dy', 'w'):
-        t = open(f'{base}/M{M}/rec_{p}.log').read(); sg[p] = float(re.search(r'sigma = ([\d.eE+-]+) pb', t).group(1)) * 1e3; ng[p] = int(re.search(r'wrote (\d+) events', t).group(1))
-    rw = np.load(f'{base}/M{M}/rec_dy_rw.npz'); jmz = {p: np.load(f'{base}/M{M}/jm3_{p}.npz') for p in ('dy', 'w')}
+        t = open(f'{sdir(M)}/rec_{p}.log').read(); sg[p] = float(re.search(r'sigma = ([\d.eE+-]+) pb', t).group(1)) * 1e3; ng[p] = int(re.search(r'wrote (\d+) events', t).group(1))
+    rw = None if UFO else np.load(f'{base}/M{M}/rec_dy_rw.npz'); jmz = {p: np.load(f'{sdir(M)}/jm3_{p}.npz') for p in ('dy', 'w')}
     for L in LAMS:
         keys = ('vis', 'vis_ideal', 'presel', 'pair_presel', 'sig'); acc = {k: 0. for k in keys}; accNLO = {k: 0. for k in keys}; err2 = {k: 0. for k in keys}
         for p in ('dy', 'w'):
@@ -149,8 +166,7 @@ for M in MASSES:
             a = uproot.open(fn)['events'].arrays(['genEvt', 'q_pdg', 'q_reason', 'q_x0', 'q_y0', 'q_px0', 'q_py0', 'dec_side', 'dec_x', 'dec_y', 'dec_ppx', 'dec_ppy', 'dec_ppz',
                                                  'h_q', 'h_det', 'h_x0', 'h_y0', 'h_x1', 'h_y1', 'h_px', 'h_py', 'h_t0'], library='np')
             ids = a['genEvt'].astype(int); scale = sg[p] / ng[p]
-            if p == 'dy': wmap = dict(zip(rw['evnum'], rw[rep])); w = SPECIES[rep] * np.array([wmap[i] for i in ids])
-            else: w = np.full(len(ids), KW2[rep] * SPECIES[rep])
+            w = event_weights(rw, p, ids)
             jm = jmz[p]; idx = {int(e): k for k, e in enumerate(jm['evnum'])}
             s = {k: 0. for k in keys}; s2 = {k: 0. for k in keys}; kk = K(M, p)
             for i, g in enumerate(ids):

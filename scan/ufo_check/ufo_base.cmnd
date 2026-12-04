@@ -33,10 +33,7 @@ PDF:pSet = 20
 Init:showChangedSettings = off
 Init:showChangedParticleData = off
 Next:numberShowEvent = 0
-! UFO closure: hard process from MG5 LHE (DiracTripletEW_NLO_UFO, PDG remapped to 17/18), Pythia shower/MPI/hadronisation as in the DY chain
 Beams:frameType = 4
-Beams:LHEF = /home/claude/scan/ms/M500/ufo_500.lhe
-18:m0 = 500.
 18:mWidth = 0.
 18:mayDecay = off
 18:isResonance = false
