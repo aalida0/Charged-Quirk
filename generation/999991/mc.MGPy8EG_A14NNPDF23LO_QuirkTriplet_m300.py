@@ -2,8 +2,8 @@ import os
 from MadGraphControl.MadGraphUtils import *
 
 mass = int(os.path.basename(jofile).split('_m')[-1].split('.')[0])
-model = os.path.expanduser('~/charged-quirks-sim/models/DiracTripletEW_FR_NLO_UFO')
-particles = [(9000111, 'q1+', 'q1-', 3), (9000112, 'q0', 'q0~', 0), (9000113, 'q2-', 'q2+', -3)]
+model = os.path.expanduser('~/QuirkGeneration/models/DiracTripletEW_FR_NLO_UFO')
+particles = [(9900822, 'q1+', 'q1-', 3), (9900832, 'q0', 'q0~', 0), (9900842, 'q2-', 'q2+', -3)]
 
 process = f"""
 import model {model}
@@ -23,7 +23,7 @@ MADGRAPH_PDFSETTING = {"central_pdf": 331700, "pdf_variations": [],
                        "alternative_pdfs": [], "scale_variations": []}
 
 process_dir = new_process(process)
-modify_param_card(process_dir=process_dir, params={"MASS": {"9000111": str(mass)}})
+modify_param_card(process_dir=process_dir, params={"MASS": {"9900822": str(mass)}})
 modify_run_card(process_dir=process_dir, runArgs=runArgs, settings={
     "nevents": 3 * nevents, "iseed": runArgs.randomSeed, "ickkw": 1, "xqcut": 20, "ptj": 20,
     "drjj": 0.0, "drjl": 0.0, "ktdurham": -1.0,
