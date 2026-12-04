@@ -20,7 +20,8 @@ for ch in ('dy', 'w'):
     t = open(f'{sd}/rec_{ch}.log').read(); sg = float(re.search(r'sigma = ([\d.eE+-]+) pb', t).group(1)) * 1e3
     if (rep, ch, M) in pr: lo = MULT * float(pr[(rep, ch, M)]['sigma_LO_fb']); check(abs(sg / lo - 1) < .03, f'{rep} {ch} M={M}: sigma generated {sg:.4g} fb vs {MULT:g} x sigma_LO table = {lo:.4g} fb ({sg / lo - 1:+.1%})')
     else: print(f'SKIP {rep} {ch} M={M}: no sigma_LO row in {kf} (generated {sg:.4g} fb)')
-    cm = open(f'{sd}/ufo_{ch}.cmnd').read(); check(abs(float(re.search(r'18:m0 = ([\d.]+)', cm).group(1)) - M) < 1e-6, f'{ch}: 18:m0 = M in ufo_{ch}.cmnd')
+    if glob.glob(f'{sd}/ufo_{ch}.cmnd'): cm = open(f'{sd}/ufo_{ch}.cmnd').read(); check(abs(float(re.search(r'18:m0 = ([\d.]+)', cm).group(1)) - M) < 1e-6, f'{ch}: 18:m0 = M in ufo_{ch}.cmnd')
+    else: print(f'SKIP {ch}: no ufo_{ch}.cmnd (HepMC route: the quirk mass is checked by ufo_hepmc_to_quirk.py)')
     kept = re.search(r'kept (\d+) of (\d+)', open(f'{sd}/rec_{ch}.prep').read()); tp = f'{base}/M{M}/rec_{ch}.prep'
     tk = re.search(r'kept (\d+) of (\d+)', open(tp).read()) if glob.glob(tp) else None
     print(f'INFO {ch}: recoil filter keeps {int(kept[1]) / int(kept[2]):.2%}' + (f' (Pythia template {int(tk[1]) / int(tk[2]):.2%})' if tk else ''))

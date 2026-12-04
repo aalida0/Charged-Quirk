@@ -11,20 +11,24 @@ import sys, gzip, re
 CH = {9000111: +1, -9000111: -1, 9000113: -1, -9000113: +1, 9000211: +1, -9000211: -1}   # charge of the (anti)particle
 NEU = {9000112, -9000112, 9000212, -9000212}
 
-def remap(body):
-    """body: the particle lines of one event; returns {line index: new pdg id} for the final-state quirks"""
-    rows = []
-    for k, l in enumerate(body):
-        t = l.split()
-        if len(t) >= 13 and not l.startswith('<') and not l.startswith('#'): rows.append((k, int(t[0]), int(t[1])))
-    chg = [(k, p) for k, p, st in rows if st == 1 and p in CH]
-    neu = [(k, p) for k, p, st in rows if st == 1 and p in NEU]
-    assert len(chg) + len(neu) == 2 and len(chg) <= 2, f'expected a quirk pair, got {len(chg)} charged + {len(neu)} neutral'
+def pair_ids(finals):
+    """finals: [(key, pdg)] of the final-state quirks of one event -> {key: transport id}"""
+    chg = [(k, p) for k, p in finals if p in CH]
+    neu = [(k, p) for k, p in finals if p in NEU]
+    assert len(chg) + len(neu) == 2 == len(finals), f'expected a quirk pair, got {len(chg)} charged + {len(neu)} neutral (+ {len(finals) - len(chg) - len(neu)} other)'
     newid = {k: (-17 if CH[p] > 0 else 17) for k, p in chg}                              # charge -1 -> +17
     for k, p in neu:
         if chg: assert len(chg) == 1; newid[k] = 18 if newid[chg[0][0]] < 0 else -18      # opposite sign to the charged partner
         else: newid[k] = 18 if p > 0 else -18                                              # Q0 Q0bar
     return newid
+
+def remap(body):
+    """body: the particle lines of one LHE event; returns {line index: new pdg id} for the final-state quirks"""
+    rows = []
+    for k, l in enumerate(body):
+        t = l.split()
+        if len(t) >= 13 and not l.startswith('<') and not l.startswith('#'): rows.append((k, int(t[0]), int(t[1])))
+    return pair_ids([(k, p) for k, p, st in rows if st == 1 and (p in CH or p in NEU)])
 
 def convert(fin, fout):
     opn = gzip.open if fin.endswith('.gz') else open
