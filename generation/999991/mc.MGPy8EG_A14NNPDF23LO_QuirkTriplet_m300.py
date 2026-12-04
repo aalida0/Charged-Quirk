@@ -40,7 +40,7 @@ arrange_output(process_dir=process_dir, runArgs=runArgs, lhe_version=3, saveProc
 
 evgenConfig.description = f"Dirac quirk triplet, m={mass} GeV, LO 0-2j MLM"
 evgenConfig.keywords = ["exotic", "BSM", "longLived", "drellYan"]
-evgenConfig.contact = [os.environ["QUIRK_CONTACT"]]
+evgenConfig.contact = ["amine.alida@cern.ch"]
 evgenConfig.generators = ["MadGraph"]
 
 for filename in ("g4_extrawhite.param", "pdgid_extras.txt", "susyParticlePdgid.txt"):
