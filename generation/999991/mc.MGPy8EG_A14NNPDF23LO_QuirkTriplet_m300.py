@@ -13,7 +13,6 @@ define qx = q1+ q0 q2-
 define qxbar = q1- q0~ q2+
 generate p p > qx qxbar QED=2 @0
 add process p p > qx qxbar j QED=2 @1
-add process p p > qx qxbar j j QED=2 @2
 output -f
 """
 
@@ -25,7 +24,7 @@ MADGRAPH_PDFSETTING = {"central_pdf": 331700, "pdf_variations": [],
 process_dir = new_process(process)
 modify_param_card(process_dir=process_dir, params={"MASS": {"9900822": str(mass)}})
 modify_run_card(process_dir=process_dir, runArgs=runArgs, settings={
-    "nevents": 3 * nevents, "iseed": runArgs.randomSeed, "ickkw": 1, "xqcut": 20, "ptj": 20,
+    "nevents": 4 * nevents, "iseed": runArgs.randomSeed, "ickkw": 1, "xqcut": 20, "ptj": 20,
     "drjj": 0.0, "drjl": 0.0, "ktdurham": -1.0,
     "maxjetflavor": 5, "asrwgtflavor": 5,
     "pdgs_for_merging_cut": "1, 2, 3, 4, 5, 21",
@@ -38,7 +37,7 @@ modify_config_card(process_dir=process_dir, settings={"run_mode": 1, "cluster_ty
 generate(process_dir=process_dir, runArgs=runArgs)
 arrange_output(process_dir=process_dir, runArgs=runArgs, lhe_version=3, saveProcDir=True)
 
-evgenConfig.description = f"Dirac quirk triplet, m={mass} GeV, LO 0-2j MLM"
+evgenConfig.description = f"Dirac quirk triplet, m={mass} GeV, LO 0-1j MLM"
 evgenConfig.keywords = ["exotic", "BSM", "longLived", "drellYan"]
 evgenConfig.contact = ["amine.alida@cern.ch"]
 evgenConfig.generators = ["MadGraph"]
@@ -60,7 +59,7 @@ for pid, name, anti, charge in particles:
         f"{pid}:isVisible = {'true' if charge else 'false'}",
     ]
 
-PYTHIA8_nJetMax = 2
+PYTHIA8_nJetMax = 1
 PYTHIA8_qCut = 40.0
 PYTHIA8_coneRadius = 1.0
 PYTHIA8_nQmatch = 5
