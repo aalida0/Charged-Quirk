@@ -13,7 +13,6 @@ define qx = qd+ qd0
 define qxbar = qd- qd0~
 generate p p > qx qxbar QED=2 [QCD] @0
 add process p p > qx qxbar j QED=2 [QCD] @1
-add process p p > qx qxbar j j QED=2 [QCD] @2
 output -f
 """
 
@@ -36,7 +35,7 @@ modify_config_card(process_dir=process_dir, settings={"run_mode": 1, "cluster_ty
 generate(process_dir=process_dir, runArgs=runArgs)
 arrange_output(process_dir=process_dir, runArgs=runArgs, lhe_version=3, saveProcDir=True)
 
-evgenConfig.description = f"Dirac quirk doublet, m={mass} GeV, NLO QCD 0-2j FxFx"
+evgenConfig.description = f"Dirac quirk doublet, m={mass} GeV, NLO QCD 0-1j FxFx"
 evgenConfig.keywords = ["exotic", "BSM", "longLived", "drellYan"]
 evgenConfig.contact = ["amine.alida@cern.ch"]
 
@@ -57,7 +56,7 @@ for pid, name, anti, charge in particles:
         f"{pid}:isVisible = {'true' if charge else 'false'}",
     ]
 
-PYTHIA8_nJetMax = 2
+PYTHIA8_nJetMax = 1
 PYTHIA8_qCut = 40.0
 include("Pythia8_i/Pythia8_FxFx_A14mod.py")
 genSeq.Pythia8.Commands += [
